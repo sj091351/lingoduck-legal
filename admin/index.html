@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https:; connect-src https://vgkcbrqncfdcnkryczml.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TOPIK 관리">
+<link rel="apple-touch-icon" href="icon.png">
+<title>TOPIK 관리</title>
+<style>
+  body { font: 16px -apple-system, sans-serif; margin: 0 auto; max-width: 640px; color: #101114; background: #fff;
+    padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+  h1 { font-size: 22px; margin: 8px 0 12px; }
+  h2 { font-size: 16px; margin: 28px 0 4px; }
+  nav { display: flex; justify-content: space-between; }
+  button { font: inherit; color: #28866B; background: none; border: 0; padding: 10px 0; font-weight: 700; }
+  .row { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 10px 0;
+    border-bottom: 1px solid #ddd; color: inherit; font-weight: 400; }
+  .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .muted { color: #475367; font-size: 13px; }
+  .wrong { color: #c52323; }
+  img, .initial { width: 40px; height: 40px; border-radius: 50%; flex: none; }
+  .initial { background: #e0f0e8; text-align: center; line-height: 40px; }
+</style>
+</head>
+<body>
+<main id="view"></main>
+<script>
+const project = 'https://vgkcbrqncfdcnkryczml.supabase.co';
+const publishableKey = 'sb_publishable_uK55OPs7oVP_EsxPCFjf2w_rEa6fLeO';
+const here = location.origin + location.pathname;
+const view = document.getElementById('view');
+let data = null;
+
+const read = () => { try { return JSON.parse(localStorage.getItem('session')); } catch { return null; } };
+const write = value => value ? localStorage.setItem('session', JSON.stringify(value)) : localStorage.removeItem('session');
+
+// Every piece of server data goes through textContent, never into HTML.
+function el(tag, text, className, ...children) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = text;
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+}
+function button(text, onClick, className, ...children) {
+  const node = el('button', text, className, ...children);
+  node.type = 'button';
+  node.onclick = onClick;
+  return node;
+}
+const show = (...nodes) => { view.replaceChildren(...nodes); scrollTo(0, 0); };
+
+async function post(path, body, token) {
+  const response = await fetch(`${project}/${path}`, {
+    method: 'POST',
+    headers: { apikey: publishableKey, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status} ${result.code ?? ''}`), { status: response.status, code: result.code });
+  return result;
+}
+
+const keep = result => write({ access: result.access_token, refresh: result.refresh_token, expires: Date.now() + result.expires_in * 1000 });
+
+const base64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+async function signIn() {
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  localStorage.setItem('verifier', verifier);
+  location.assign(`${project}/auth/v1/authorize?${new URLSearchParams({ provider: 'google', redirect_to: here, code_challenge: challenge, code_challenge_method: 's256' })}`);
+}
+
+function signOut() { write(null); data = null; loginScreen(); }
+
+async function rpc(name, body = {}) {
+  let session = read();
+  if (session.expires < Date.now() + 60000) {
+    keep(await post('auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh }));
+    session = read();
+  }
+  return post(`rest/v1/rpc/${name}`, body, session.access);
+}
+
+function loginScreen(message) {
+  show(el('h1', 'TOPIK 관리'), message ? el('p', message, 'wrong') : '', button('Google로 로그인', signIn));
+}
+
+function failed(error, retry) {
+  if (error.code === '42501') { write(null); return loginScreen('관리자 계정이 아니에요.'); }
+  if (error.status === 400 || error.status === 401) { write(null); return loginScreen('다시 로그인해 주세요.'); }
+  show(el('h1', '불러오지 못했어요'), el('p', error.message, 'muted'), button('다시 시도', retry));
+}
+
+const when = value => value ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '–';
+const rate = (correct, answered) => answered ? `${Math.round(100 * correct / answered)}%` : '–';
+const nameOf = account => account.name || account.email || account.id.slice(0, 8);
+
+function photo(account) {
+  if (!String(account.photo ?? '').startsWith('https://')) return el('span', [...nameOf(account)][0], 'initial');
+  const image = el('img');
+  image.src = account.photo;
+  image.alt = '';
+  return image;
+}
+
+const line = (title, detail, side) => el('div', null, 'row',
+  el('div', null, 'grow', el('div', title), el('div', detail, 'muted')), side ?? '');
+
+async function load() {
+  show(el('p', '불러오는 중…', 'muted'));
+  try { data = await rpc('admin_dashboard'); overview(); } catch (error) { failed(error, load); }
+}
+
+function overview() {
+  const byId = new Map(data.accounts.map(account => [account.id, account]));
+  show(
+    el('nav', null, null, button('새로고침', load), button('로그아웃', signOut)),
+    el('h1', `가입자 ${data.accounts.length}명`),
+    ...data.accounts.map(account => button(null, () => detail(account), 'row', photo(account),
+      el('div', null, 'grow', el('div', nameOf(account)),
+        el('div', `${account.answered}문제 · ${rate(account.correct, account.answered)} · 마지막 ${when(account.last_active)}`, 'muted')),
+      el('span', '›'))),
+    el('h2', '날짜별'),
+    ...data.days.map(day => line(day.day, `${day.users}명 · ${day.answered}문제 · ${rate(day.correct, day.answered)}`)),
+    el('h2', '많이 틀리는 단어 (3번 이상 푼 것)'),
+    ...data.missed.map(item => line(item.word, `${item.total}번 중 ${item.wrong}번 틀림`)),
+    el('h2', '의견'),
+    ...data.feedback.map(item => line(item.message,
+      `${byId.has(item.user_id) ? nameOf(byId.get(item.user_id)) : '–'} · ${when(item.created_at)}`)),
+  );
+}
+
+async function detail(account) {
+  const head = [
+    button('‹ 목록', overview),
+    el('div', null, 'row', photo(account), el('div', null, 'grow', el('div', nameOf(account)), el('div', account.email, 'muted'))),
+    el('p', `${account.provider ?? '–'} · 목표 ${account.level ? `TOPIK ${account.level}` : '–'} · 가입 ${when(account.created_at)} · 로그인 ${when(account.last_sign_in_at)}`, 'muted'),
+    el('p', `학습 ${account.study_days}일 · ${Math.round(account.study_ms / 60000)}분 · 받은 문제 ${account.received} · 푼 문제 ${account.answered} · 정답률 ${rate(account.correct, account.answered)}`, 'muted'),
+  ];
+  show(...head, el('p', '불러오는 중…', 'muted'));
+  try {
+    const log = await rpc('admin_user_log', { p_user: account.id });
+    show(...head, ...(log.length ? log.map(entry => line(entry.word,
+      `${when(entry.answered_at)} · ${entry.mode}${entry.study_ms === null ? '' : ` · ${(entry.study_ms / 1000).toFixed(1)}초`}`,
+      el('span', entry.correct ? '정답' : entry.dont_know ? '모름' : '오답', entry.correct ? '' : 'wrong')))
+      : [el('p', '업로드된 답안이 없어요.', 'muted')]));
+  } catch (error) { failed(error, () => detail(account)); }
+}
+
+async function start() {
+  const query = new URLSearchParams(location.search);
+  if (query.has('code') || query.has('error')) {
+    history.replaceState(null, '', here);
+    const verifier = localStorage.getItem('verifier');
+    localStorage.removeItem('verifier');
+    if (!query.has('code') || !verifier) return loginScreen('로그인하지 못했어요. 다시 시도해 주세요.');
+    try { keep(await post('auth/v1/token?grant_type=pkce', { auth_code: query.get('code'), code_verifier: verifier })); }
+    catch { return loginScreen('로그인하지 못했어요. 다시 시도해 주세요.'); }
+  }
+  if (read()) load(); else loginScreen();
+}
+start();
+</script>
+</body>
+</html>
