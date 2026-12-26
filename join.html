@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KoreanDuck – Android test</title>
+<style>
+*{box-sizing:border-box}
+body{font:17px/1.5 -apple-system,Roboto,sans-serif;margin:0;background:#f4f8f6;color:#1d2b26}
+header{background:#28866B;color:#fff;padding:22px 18px 26px}
+header h1{margin:0;font-size:24px}
+header p{margin:6px 0 0;opacity:.92}
+.lang{display:flex;gap:6px;margin-bottom:14px}
+.lang button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:14px;padding:4px 12px;font-size:14px}
+.lang button.on{background:#fff;color:#28866B;font-weight:600}
+main{max-width:520px;margin:0 auto;padding:16px}
+.note{background:#fff7e0;border-radius:12px;padding:12px 14px;font-size:15px}
+.step{background:#fff;border-radius:16px;padding:16px;margin-top:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.step h2{margin:0 0 4px;font-size:18px;display:flex;align-items:center;gap:10px}
+.num{flex:none;width:30px;height:30px;border-radius:50%;background:#28866B;color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px}
+.done .num{background:#9bc8b8}
+.done .num::after{content:"✓"}
+.done .num span{display:none}
+.step p{margin:4px 0 12px;font-size:15px;color:#4a5a54}
+.btn{display:block;text-align:center;background:#28866B;color:#fff;text-decoration:none;font-weight:600;padding:14px;border-radius:12px}
+.done .btn{background:#e3efe9;color:#28866B}
+footer{max-width:520px;margin:0 auto;padding:6px 16px 32px;font-size:14px;color:#5b6a64}
+footer a{color:#28866B}
+[data-l]{display:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="lang">
+    <button data-set="vi">Tiếng Việt</button>
+    <button data-set="en">English</button>
+    <button data-set="ko">한국어</button>
+  </div>
+  <h1>KoreanDuck</h1>
+  <p data-l="vi">Học từ vựng TOPIK II trong câu. Miễn phí. Dùng thử trên Android trong 1 phút.</p>
+  <p data-l="en">TOPIK II vocabulary in context. Free. Try it on Android in one minute.</p>
+  <p data-l="ko">문장으로 익히는 TOPIK II 어휘. 무료. 안드로이드에서 1분이면 설치됩니다.</p>
+</header>
+<main>
+  <div class="note">
+    <span data-l="vi">Hãy dùng <b>cùng một tài khoản Google</b> với Play Store trên điện thoại này. Làm lần lượt 3 bước.</span>
+    <span data-l="en">Use <b>the same Google account</b> as the Play Store on this phone. Do the 3 steps in order.</span>
+    <span data-l="ko">이 휴대폰의 Play 스토어와 <b>같은 Google 계정</b>을 쓰세요. 3단계를 순서대로 하면 됩니다.</span>
+  </div>
+
+  <div class="step" id="s1">
+    <h2><span class="num"><span>1</span></span>
+      <span data-l="vi">Tham gia nhóm thử nghiệm</span>
+      <span data-l="en">Join the tester group</span>
+      <span data-l="ko">테스터 그룹 가입</span></h2>
+    <p data-l="vi">Bấm <b>Tham gia nhóm</b> (Join group), rồi quay lại trang này.</p>
+    <p data-l="en">Tap <b>Join group</b>, then come back to this page.</p>
+    <p data-l="ko"><b>그룹 가입</b>(Join group)을 누른 뒤 이 페이지로 돌아오세요.</p>
+    <a class="btn" href="https://groups.google.com/g/koreanduck-testers" target="_blank" rel="noopener">
+      <span data-l="vi">Mở nhóm</span><span data-l="en">Open the group</span><span data-l="ko">그룹 열기</span></a>
+  </div>
+
+  <div class="step" id="s2">
+    <h2><span class="num"><span>2</span></span>
+      <span data-l="vi">Trở thành người thử nghiệm</span>
+      <span data-l="en">Become a tester</span>
+      <span data-l="ko">테스터 되기</span></h2>
+    <p data-l="vi">Bấm <b>Trở thành người thử nghiệm</b> (Become a tester).</p>
+    <p data-l="en">Tap <b>Become a tester</b>.</p>
+    <p data-l="ko"><b>테스터 되기</b>(Become a tester)를 누르세요.</p>
+    <a class="btn" href="https://play.google.com/apps/testing/com.maegjin.topikstudy" target="_blank" rel="noopener">
+      <span data-l="vi">Tham gia thử nghiệm</span><span data-l="en">Join the test</span><span data-l="ko">테스트 참여</span></a>
+  </div>
+
+  <div class="step" id="s3">
+    <h2><span class="num"><span>3</span></span>
+      <span data-l="vi">Tải ứng dụng</span>
+      <span data-l="en">Install the app</span>
+      <span data-l="ko">앱 설치</span></h2>
+    <p data-l="vi">Nếu Play Store báo không tìm thấy, đợi vài phút rồi thử lại.</p>
+    <p data-l="en">If the Play Store says the app is not found, wait a few minutes and try again.</p>
+    <p data-l="ko">Play 스토어에서 찾을 수 없다고 나오면 몇 분 뒤에 다시 눌러 보세요.</p>
+    <a class="btn" href="https://play.google.com/store/apps/details?id=com.maegjin.topikstudy" target="_blank" rel="noopener">
+      <span data-l="vi">Mở Google Play</span><span data-l="en">Open Google Play</span><span data-l="ko">Google Play 열기</span></a>
+  </div>
+</main>
+<footer>
+  <p data-l="vi">Xin hãy <b>giữ ứng dụng trong 14 ngày</b> và cho chúng tôi biết ý kiến của bạn: trong ứng dụng (mục Profile) hoặc email <a href="mailto:p1513jin@icloud.com">p1513jin@icloud.com</a>. Cảm ơn bạn!</p>
+  <p data-l="en">Please <b>keep the app for 14 days</b> and tell us what you think: in the app (Profile) or by email at <a href="mailto:p1513jin@icloud.com">p1513jin@icloud.com</a>. Thank you!</p>
+  <p data-l="ko"><b>14일 동안 앱을 지우지 말아 주세요.</b> 의견은 앱의 프로필 화면이나 <a href="mailto:p1513jin@icloud.com">p1513jin@icloud.com</a>으로 보내 주세요. 감사합니다!</p>
+  <p data-l="vi">Dùng iPhone? <a href="https://apps.apple.com/app/id6842851961">Tải trên App Store</a></p>
+  <p data-l="en">On iPhone? <a href="https://apps.apple.com/app/id6842851961">Get it on the App Store</a></p>
+  <p data-l="ko">아이폰이라면 <a href="https://apps.apple.com/app/id6842851961">App Store에서 받기</a></p>
+  <p><a href="privacy.html">Privacy</a> · <a href="support.html">Support</a></p>
+</footer>
+<script>
+function setLang(l){
+  document.documentElement.lang=l;
+  document.querySelectorAll('[data-l]').forEach(e=>e.style.display=e.dataset.l===l?'':'none');
+  document.querySelectorAll('[data-set]').forEach(b=>b.classList.toggle('on',b.dataset.set===l));
+  try{localStorage.setItem('kd-lang',l)}catch(e){}
+}
+var saved=null;try{saved=localStorage.getItem('kd-lang')}catch(e){}
+var nav=(navigator.language||'').slice(0,2);
+setLang(saved||(['vi','en','ko'].indexOf(nav)>=0?nav:'vi'));
+document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>setLang(b.dataset.set));
+['s1','s2','s3'].forEach(function(id){
+  var el=document.getElementById(id);
+  try{if(localStorage.getItem('kd-'+id))el.classList.add('done')}catch(e){}
+  el.querySelector('.btn').addEventListener('click',function(){
+    el.classList.add('done');try{localStorage.setItem('kd-'+id,'1')}catch(e){}
+  });
+});
+</script>
+</body>
+</html>
