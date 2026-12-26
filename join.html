@@ -27,6 +27,8 @@ main{max-width:520px;margin:0 auto;padding:16px}
 footer{max-width:520px;margin:0 auto;padding:6px 16px 32px;font-size:14px;color:#5b6a64}
 footer a{color:#28866B}
 [data-l]{display:none}
+html[lang=vi] p[data-l=vi],html[lang=en] p[data-l=en],html[lang=ko] p[data-l=ko]{display:block}
+html[lang=vi] span[data-l=vi],html[lang=en] span[data-l=en],html[lang=ko] span[data-l=ko]{display:inline}
 </style>
 </head>
 <body>
@@ -96,7 +98,6 @@ footer a{color:#28866B}
 <script>
 function setLang(l){
   document.documentElement.lang=l;
-  document.querySelectorAll('[data-l]').forEach(e=>e.style.display=e.dataset.l===l?'':'none');
   document.querySelectorAll('[data-set]').forEach(b=>b.classList.toggle('on',b.dataset.set===l));
   try{localStorage.setItem('kd-lang',l)}catch(e){}
 }
