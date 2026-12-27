@@ -20,8 +20,9 @@
   .row { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 10px 0;
     border-bottom: 1px solid #ddd; color: inherit; font-weight: 400; }
   .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .muted { color: #475367; font-size: 13px; }
+  .muted { color: #475367; font-size: 13px; white-space: pre-line; }
   .wrong { color: #c52323; }
+  .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 12px; }
   img, .initial { width: 40px; height: 40px; border-radius: 50%; flex: none; }
   .initial { background: #e0f0e8; text-align: center; line-height: 40px; }
 </style>
@@ -122,6 +123,7 @@ function overview() {
   show(
     el('nav', null, null, button('새로고침', load), button('로그아웃', signOut)),
     el('h1', `가입자 ${data.accounts.length}명`),
+    button('쓰기 답안 ›', () => writings(null, overview)),
     ...data.accounts.map(account => button(null, () => detail(account), 'row', photo(account),
       el('div', null, 'grow', el('div', nameOf(account)),
         el('div', `${account.answered}문제 · ${rate(account.correct, account.answered)} · 마지막 ${when(account.last_active)}`, 'muted')),
@@ -143,6 +145,7 @@ async function detail(account) {
     el('p', `${account.provider ?? '–'} · 목표 ${account.level ? `TOPIK ${account.level}` : '–'} · 가입 ${when(account.created_at)} · 로그인 ${when(account.last_sign_in_at)}`, 'muted'),
     el('p', `학습 ${account.study_days}일 · ${Math.round(account.study_ms / 60000)}분 · 받은 문제 ${account.received} · 푼 문제 ${account.answered} · 정답률 ${rate(account.correct, account.answered)}`, 'muted'),
   ];
+  head.push(button('쓰기 답안 ›', () => writings(account, () => detail(account))));
   show(...head, el('p', '불러오는 중…', 'muted'));
   try {
     const log = await rpc('admin_user_log', { p_user: account.id });
@@ -151,6 +154,80 @@ async function detail(account) {
       el('span', entry.correct ? '정답' : entry.dont_know ? '모름' : '오답', entry.correct ? '' : 'wrong')))
       : [el('p', '업로드된 답안이 없어요.', 'muted')]));
   } catch (error) { failed(error, () => detail(account)); }
+}
+
+// Writing answers: of everyone, or of one account.
+async function writings(account, back) {
+  show(button('‹ 뒤로', back), el('p', '불러오는 중…', 'muted'));
+  try { writingList(await rpc('admin_writing', { p_user: account?.id ?? null }), account, back); }
+  catch (error) { failed(error, () => writings(account, back)); }
+}
+
+const typeName = item => item.type === 'sentence' ? '53 문장 연습' : `${item.type}번`;
+function mark(item) {
+  if (item.status !== 'done' || !item.result) return el('span', item.status === 'failed' ? '채점 실패' : '채점 중', 'muted');
+  if (item.type === 'sentence') return el('span', item.result.correct ? '정답' : '오답', item.result.correct ? '' : 'wrong');
+  // Questions 53 and 54 get feedback without points.
+  return el('span', Number(item.type) < 53 ? `${item.result.score}/${item.result.max_score}` : '피드백');
+}
+
+function writingList(list, account, back) {
+  const again = () => writingList(list, account, back);
+  const byId = new Map(data.accounts.map(person => [person.id, person]));
+  const who = item => byId.has(item.user_id) ? nameOf(byId.get(item.user_id)) : '–';
+  show(
+    button('‹ 뒤로', back),
+    el('h1', account ? `${nameOf(account)} · 쓰기` : '쓰기 답안'),
+    el('p', list.length ? `최근 ${list.length}개` : '아직 쓴 답안이 없어요.', 'muted'),
+    ...list.map(item => button(null, () => writingDetail(item, who(item), again), 'row',
+      el('div', null, 'grow', el('div', (item.answer ?? '(답안 저장 안 됨)').replace(/\s+/g, ' ').slice(0, 60)),
+        el('div', `${account ? '' : `${who(item)} · `}${typeName(item)} · ${when(item.created_at)}`, 'muted')),
+      mark(item), el('span', '›'))),
+  );
+}
+
+// The chart of question 53 as plain lines.
+function chartLines(chart) {
+  if (!chart) return '';
+  const parts = [chart.overall, ...(chart.breakdown?.groups ?? [])].filter(Boolean);
+  const years = chart.overall?.years ?? chart.breakdown?.years ?? [];
+  return [chart.source && `조사: ${chart.source}`,
+    ...parts.map(part => `${part.title ?? part.name}: ${(part.labels ?? []).map((label, i) => `${years[i] ?? ''} ${label}`.trim()).join(' → ')}`),
+    ...(chart.reasons ?? []).map(reason => `· ${reason}`)].filter(Boolean).join('\n');
+}
+
+function writingDetail(item, who, back) {
+  const prompt = item.prompt ?? {};
+  const result = item.result;
+  const part = (title, text) => text ? [el('h2', title), el('p', text, 'text')] : [];
+  const names = { blank_1: '㉠', blank_2: '㉡', content: '내용', organization: '구성', language: '언어' };
+  const feedback = [];
+  for (const blank of result?.blanks ?? []) {
+    feedback.push(line(`${names[blank.name] ?? blank.name} ${blank.original}${blank.corrected ? ` → ${blank.corrected}` : ''}`, [
+      ...(blank.words ?? []).map(word => `${word.yours} (${word.yours_meaning}) → ${word.right} (${word.right_meaning}) ${word.comment ?? ''}`),
+      ...(blank.grammar ?? []).map(point => `${point.form}: ${point.meaning}. ${point.reason}`),
+      blank.wrong_chance === undefined ? '' : `AI가 본 채점 오류 가능성 ${blank.wrong_chance}%`,
+    ].filter(Boolean).join('\n'), el('span', blank.correct ? '정답' : '오답', blank.correct ? '' : 'wrong')));
+  }
+  if (!result?.blanks?.length) for (const criterion of result?.criteria ?? []) {
+    if (criterion.comment) feedback.push(line(names[criterion.name] ?? criterion.name, criterion.comment));
+  }
+  for (const fix of result?.corrections ?? []) feedback.push(line(`${fix.original} → ${fix.corrected}`, [fix.meaning, fix.explanation].filter(Boolean).join('\n')));
+  if (item.type === 'sentence' && result) {
+    if (result.corrected) feedback.push(line(result.corrected, '고친 문장'));
+    for (const comment of result.comments ?? []) feedback.push(line(comment, ''));
+  }
+  show(
+    button('‹ 목록', back),
+    el('h1', typeName(item)),
+    el('p', `${who} · ${when(item.created_at)} · ${item.item}`, 'muted'),
+    el('p', null, null, mark(item)),
+    ...part('답안', item.answer ?? '(저장 안 됨)'),
+    el('h2', 'AI 피드백'), ...(feedback.length ? feedback : [el('p', result ? '고칠 곳 없음' : '채점 결과가 없어요.', 'muted')]),
+    ...(result?.summary ? [el('p', result.summary, 'text')] : []),
+    ...part('문제', [prompt.title, prompt.instruction, prompt.text, chartLines(prompt.exam53)].filter(Boolean).join('\n\n')),
+    ...part('모범 답안', result?.model_answer),
+  );
 }
 
 async function start() {
