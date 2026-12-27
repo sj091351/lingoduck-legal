@@ -22,6 +22,8 @@
   .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .muted { color: #475367; font-size: 13px; white-space: pre-line; }
   .wrong { color: #c52323; }
+  .badge { flex: none; padding: 2px 8px; border-radius: 10px; font-size: 13px; background: #e0f0e8; color: #1c6b53; font-weight: 700; }
+  .none { background: none; color: #475367; font-weight: 400; }
   .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 12px; }
   img, .initial { width: 40px; height: 40px; border-radius: 50%; flex: none; }
   .initial { background: #e0f0e8; text-align: center; line-height: 40px; }
@@ -35,6 +37,7 @@ const publishableKey = 'sb_publishable_uK55OPs7oVP_EsxPCFjf2w_rEa6fLeO';
 const here = location.origin + location.pathname;
 const view = document.getElementById('view');
 let data = null;
+let writersOnly = false;
 
 const read = () => { try { return JSON.parse(localStorage.getItem('session')); } catch { return null; } };
 const write = value => value ? localStorage.setItem('session', JSON.stringify(value)) : localStorage.removeItem('session');
@@ -120,13 +123,17 @@ async function load() {
 
 function overview() {
   const byId = new Map(data.accounts.map(account => [account.id, account]));
+  const writers = data.accounts.filter(account => account.writings > 0);
   show(
     el('nav', null, null, button('새로고침', load), button('로그아웃', signOut)),
     el('h1', `가입자 ${data.accounts.length}명`),
-    button('쓰기 답안 ›', () => writings(null, overview)),
-    ...data.accounts.map(account => button(null, () => detail(account), 'row', photo(account),
+    el('p', `쓰기 한 사람 ${writers.length}명 · 안 한 사람 ${data.accounts.length - writers.length}명`, 'muted'),
+    el('nav', null, null, button('쓰기 답안 ›', () => writings(null, overview)),
+      button(writersOnly ? '모두 보기' : '쓰기 한 사람만', () => { writersOnly = !writersOnly; overview(); })),
+    ...(writersOnly ? writers : data.accounts).map(account => button(null, () => detail(account), 'row', photo(account),
       el('div', null, 'grow', el('div', nameOf(account)),
         el('div', `${account.answered}문제 · ${rate(account.correct, account.answered)} · 마지막 ${when(account.last_active)}`, 'muted')),
+      account.writings ? el('span', `쓰기 ${account.writings}`, 'badge') : el('span', '쓰기 안 함', 'badge none'),
       el('span', '›'))),
     el('h2', '날짜별'),
     ...data.days.map(day => line(day.day, `${day.users}명 · ${day.answered}문제 · ${rate(day.correct, day.answered)}`)),
@@ -145,7 +152,9 @@ async function detail(account) {
     el('p', `${account.provider ?? '–'} · 목표 ${account.level ? `TOPIK ${account.level}` : '–'} · 가입 ${when(account.created_at)} · 로그인 ${when(account.last_sign_in_at)}`, 'muted'),
     el('p', `학습 ${account.study_days}일 · ${Math.round(account.study_ms / 60000)}분 · 받은 문제 ${account.received} · 푼 문제 ${account.answered} · 정답률 ${rate(account.correct, account.answered)}`, 'muted'),
   ];
-  head.push(button('쓰기 답안 ›', () => writings(account, () => detail(account))));
+  head.push(account.writings
+    ? button(`쓰기 ${account.writings}개 · 마지막 ${when(account.last_writing)} ›`, () => writings(account, () => detail(account)))
+    : el('p', '쓰기: 아직 안 함', 'muted'));
   show(...head, el('p', '불러오는 중…', 'muted'));
   try {
     const log = await rpc('admin_user_log', { p_user: account.id });
