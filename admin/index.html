@@ -24,6 +24,9 @@
   .wrong { color: #c52323; }
   .badge { flex: none; padding: 2px 8px; border-radius: 10px; font-size: 13px; background: #e0f0e8; color: #1c6b53; font-weight: 700; }
   .none { background: none; color: #475367; font-weight: 400; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .chip { padding: 7px 13px; border-radius: 18px; background: #eef1f0; color: #475367; font-size: 14px; }
+  .chip[aria-pressed=true] { background: #28866B; color: #fff; }
   .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 12px; }
   img, .initial { width: 40px; height: 40px; border-radius: 50%; flex: none; }
   .initial { background: #e0f0e8; text-align: center; line-height: 40px; }
@@ -37,7 +40,7 @@ const publishableKey = 'sb_publishable_uK55OPs7oVP_EsxPCFjf2w_rEa6fLeO';
 const here = location.origin + location.pathname;
 const view = document.getElementById('view');
 let data = null;
-let writersOnly = false;
+let only = 'all'; // the subject the list of accounts is filtered by
 
 const read = () => { try { return JSON.parse(localStorage.getItem('session')); } catch { return null; } };
 const write = value => value ? localStorage.setItem('session', JSON.stringify(value)) : localStorage.removeItem('session');
@@ -119,6 +122,29 @@ function photo(account) {
   return image;
 }
 
+// Everything a learner can do in the app that reaches the server.
+const subjects = { word: '단어', grammar: '문법', reading: '읽기', listening: '듣기', writing: '쓰기' };
+const modes = { vocabulary: '문맥 퀴즈', mistakes: '틀린 단어 복습', saved: '저장한 단어 복습', grammar: '문법 퀴즈', reading: '읽기 연습', listening: '듣기 연습' };
+// {subject: {answered, correct, last}} of an account, writing included; only what was done at least once.
+function done(account) {
+  const result = { ...(account.subjects ?? (account.answered ? { word: { answered: account.answered, correct: account.correct } } : {})) };
+  if (account.writings) result.writing = { answered: account.writings, last: account.last_writing };
+  return Object.keys(subjects).filter(key => result[key]).map(key => ({ key, name: subjects[key], ...result[key] }));
+}
+const counts = list => list.map(item => `${item.name} ${item.answered}`).join(' · ');
+// Reading and listening questions have no name: rp-05-e11 is question 5 of set e11.
+function itemName(entry) {
+  const [, number, set] = /^rp-(\d+)-(\w+)$/.exec(entry.word) ?? [];
+  if (number) return `읽기 ${Number(number)}번 (${set})`;
+  const [, group, place] = /^listening-(\w+)-(\d+)$/.exec(entry.word) ?? [];
+  return group ? `듣기 ${Number(place)}번 (${group})` : entry.word;
+}
+const chips = (options, chosen, choose) => el('div', null, 'chips', ...options.map(([key, name]) => {
+  const chip = button(name, () => choose(key), 'chip');
+  chip.setAttribute('aria-pressed', key === chosen);
+  return chip;
+}));
+
 const line = (title, detail, side) => el('div', null, 'row',
   el('div', null, 'grow', el('div', title), el('div', detail, 'muted')), side ?? '');
 
@@ -129,48 +155,83 @@ async function load() {
 
 function overview() {
   const byId = new Map(data.accounts.map(account => [account.id, account]));
-  const writers = data.accounts.filter(account => account.writings > 0);
+  const all = data.accounts.map(account => ({ account, done: done(account) }));
+  const doing = key => all.filter(entry => entry.done.some(item => item.key === key)).map(entry => entry.account);
+  const idle = all.filter(entry => !entry.done.length).map(entry => entry.account);
+  const listed = only === 'all' ? data.accounts : only === 'none' ? idle : doing(only);
   show(
     el('nav', null, null, button('새로고침', load), button('로그아웃', signOut)),
     el('h1', `가입자 ${data.accounts.length}명`),
-    el('p', `쓰기 한 사람 ${writers.length}명 · 안 한 사람 ${data.accounts.length - writers.length}명`, 'muted'),
-    el('nav', null, null, button('쓰기 답안 ›', () => writings(null, overview)),
-      button(writersOnly ? '모두 보기' : '쓰기 한 사람만', () => { writersOnly = !writersOnly; overview(); })),
-    ...(writersOnly ? writers : data.accounts).map(account => button(null, () => detail(account), 'row', photo(account),
+    el('nav', null, null, button('전체 활동 ›', () => activity(null, 'all', overview)), button('쓰기 답안 ›', () => writings(null, overview))),
+    el('p', '한 번이라도 한 사람', 'muted'),
+    chips([['all', `전체 ${data.accounts.length}`], ...Object.entries(subjects).map(([key, name]) => [key, `${name} ${doing(key).length}`]),
+      ['none', `활동 없음 ${idle.length}`]], only, key => { only = key; overview(); }),
+    ...listed.map(account => button(null, () => detail(account), 'row', photo(account),
       el('div', null, 'grow', el('div', nameOf(account)),
-        el('div', `${account.answered}문제 · ${rate(account.correct, account.answered)}${account.app_ms == null ? '' : ` · 총 ${long(account.app_ms)}`} · 마지막 ${when(account.last_active)}`, 'muted')),
-      account.writings ? el('span', `쓰기 ${account.writings}`, 'badge') : el('span', '쓰기 안 함', 'badge none'),
+        el('div', counts(done(account)) || '활동 없음'),
+        el('div', `정답률 ${rate(account.correct, account.answered)}${account.app_ms == null ? '' : ` · 총 ${long(account.app_ms)}`} · 마지막 ${when(account.last_active)}`, 'muted')),
       el('span', '›'))),
     el('h2', '날짜별'),
-    ...data.days.map(day => line(day.day, `${day.users}명 · ${day.answered}문제 · ${rate(day.correct, day.answered)}`)),
-    el('h2', '많이 틀리는 단어 (3번 이상 푼 것)'),
-    ...data.missed.map(item => line(item.word, `${item.total}번 중 ${item.wrong}번 틀림`)),
+    ...data.days.map(day => line(day.day, [`${day.users}명`,
+      ...Object.entries(subjects).filter(([key]) => day[key]).map(([key, name]) => `${name} ${day[key]}`),
+      day.word === undefined && `${day.answered}문제`, day.answered && `정답률 ${rate(day.correct, day.answered)}`].filter(Boolean).join(' · '))),
+    ...Object.entries(subjects).flatMap(([key, name]) => {
+      const missed = data.missed.filter(item => (item.subject ?? 'word') === key);
+      return missed.length ? [el('h2', `많이 틀리는 ${name} (3번 이상 푼 것)`),
+        ...missed.map(item => line(itemName(item), `${item.total}번 중 ${item.wrong}번 틀림`))] : [];
+    }),
     el('h2', '의견'),
     ...data.feedback.map(item => line(item.message,
       `${byId.has(item.user_id) ? nameOf(byId.get(item.user_id)) : '–'} · ${when(item.created_at)}`)),
   );
 }
 
-async function detail(account) {
+function detail(account) {
   const head = [
-    button('‹ 목록', overview),
     el('div', null, 'row', photo(account), el('div', null, 'grow', el('div', nameOf(account)), el('div', account.email, 'muted'))),
     el('p', `${account.provider ?? '–'} · 목표 ${account.level ? `TOPIK ${account.level}` : '–'} · 가입 ${when(account.created_at)} · 로그인 ${when(account.last_sign_in_at)}`, 'muted'),
     el('p', account.app_ms == null ? '앱 사용 시간: 기록 없음 (예전 버전이거나 통계 공유를 끔)'
       : `앱 사용 시간: 총 ${long(account.app_ms)} · 최근 7일 ${long(account.app_week_ms)}`),
-    el('p', `단어 퀴즈 ${account.study_days}일 · 문제 푼 시간 ${long(account.study_ms)} · 받은 문제 ${account.received} · 푼 문제 ${account.answered} · 정답률 ${rate(account.correct, account.answered)}`, 'muted'),
+    el('p', `퀴즈 푼 날 ${account.study_days}일 · 문제 푼 시간 ${long(account.study_ms)} · 받은 단어 문제 ${account.received}`, 'muted'),
+    ...done(account).map(item => line(item.name, [`${item.answered}${item.key === 'writing' ? '개' : '문제'}`,
+      item.key !== 'writing' && `정답률 ${rate(item.correct, item.answered)}`, item.last && `마지막 ${when(item.last)}`].filter(Boolean).join(' · '))),
   ];
-  head.push(account.writings
-    ? button(`쓰기 ${account.writings}개 · 마지막 ${when(account.last_writing)} ›`, () => writings(account, () => detail(account)))
-    : el('p', '쓰기: 아직 안 함', 'muted'));
-  show(...head, el('p', '불러오는 중…', 'muted'));
+  return activity(account, 'all', overview, head);
+}
+
+// What was done, latest first, of everyone or of one account: quiz answers and writing together, or one subject.
+let request = 0;
+async function activity(account, subject, back, head = [el('h1', '전체 활동')]) {
+  const mine = ++request; // a slower answer for a chip chosen before is ignored
+  const again = () => activity(account, subject, back, head);
+  const top = [button('‹ 목록', () => { request++; back(); }), ...head, el('h2', '활동 기록'),
+    chips([['all', '전체'], ...Object.entries(subjects)], subject, key => activity(account, key, back, head))];
+  const place = scrollY;
+  const draw = (...nodes) => { show(...top, ...nodes); scrollTo(0, place); };
+  draw(el('p', '불러오는 중…', 'muted'));
   try {
-    const log = await rpc('admin_user_log', { p_user: account.id });
-    show(...head, ...(log.length ? log.map(entry => line(entry.word,
-      `${when(entry.answered_at)} · ${entry.mode}${entry.study_ms === null ? '' : ` · ${(entry.study_ms / 1000).toFixed(1)}초`}`,
-      el('span', entry.correct ? '정답' : entry.dont_know ? '모름' : '오답', entry.correct ? '' : 'wrong')))
-      : [el('p', '업로드된 답안이 없어요.', 'muted')]));
-  } catch (error) { failed(error, () => detail(account)); }
+    const who = { p_user: account?.id ?? null };
+    const [log, writing] = await Promise.all([
+      subject === 'writing' ? [] : rpc('admin_user_log', { ...who, p_subject: subject === 'all' ? null : subject }),
+      subject === 'all' || subject === 'writing' ? rpc('admin_writing', who) : [],
+    ]);
+    if (mine !== request) return;
+    const byId = new Map(data.accounts.map(person => [person.id, person]));
+    const person = item => byId.has(item.user_id) ? nameOf(byId.get(item.user_id)) : '–';
+    const by = item => account ? '' : `${person(item)} · `;
+    let entries = [
+      ...log.map(item => ({ at: Date.parse(item.answered_at), node: () => line(itemName(item),
+        `${by(item)}${modes[item.mode] ?? item.mode} · ${when(item.answered_at)}${item.study_ms === null ? '' : ` · ${(item.study_ms / 1000).toFixed(1)}초`}`,
+        el('span', item.correct ? '정답' : item.dont_know ? '모름' : '오답', item.correct ? '' : 'wrong')) })),
+      ...writing.map(item => ({ at: Date.parse(item.created_at), node: () => button(null, () => writingDetail(item, person(item), again), 'row',
+        el('div', null, 'grow', el('div', (item.answer ?? '(답안 저장 안 됨)').replace(/\s+/g, ' ').slice(0, 60)),
+          el('div', `${by(item)}쓰기 ${typeName(item)} · ${when(item.created_at)}`, 'muted')), mark(item), el('span', '›')) })),
+    ].sort((a, b) => b.at - a.at);
+    // Each list stops at a limit. Going back further than the shorter one would show only half of what was done.
+    const since = Math.max(log.length >= 500 ? Date.parse(log.at(-1).answered_at) : 0, writing.length >= 200 ? Date.parse(writing.at(-1).created_at) : 0);
+    entries = entries.filter(entry => entry.at >= since);
+    draw(el('p', entries.length ? `최근 ${entries.length}개` : '기록이 없어요.', 'muted'), ...entries.map(entry => entry.node()));
+  } catch (error) { if (mine === request) failed(error, again); }
 }
 
 // Writing answers: of everyone, or of one account.
