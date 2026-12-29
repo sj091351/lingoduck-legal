@@ -103,6 +103,12 @@ function failed(error, retry) {
 
 const when = value => value ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '–';
 const rate = (correct, answered) => answered ? `${Math.round(100 * correct / answered)}%` : '–';
+// 3시간 20분, 45분, 1분 미만
+const long = ms => {
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 1) return ms > 0 ? '1분 미만' : '0분';
+  return [minutes >= 60 && `${Math.floor(minutes / 60)}시간`, minutes % 60 && `${minutes % 60}분`].filter(Boolean).join(' ');
+};
 const nameOf = account => account.name || account.email || account.id.slice(0, 8);
 
 function photo(account) {
@@ -132,7 +138,7 @@ function overview() {
       button(writersOnly ? '모두 보기' : '쓰기 한 사람만', () => { writersOnly = !writersOnly; overview(); })),
     ...(writersOnly ? writers : data.accounts).map(account => button(null, () => detail(account), 'row', photo(account),
       el('div', null, 'grow', el('div', nameOf(account)),
-        el('div', `${account.answered}문제 · ${rate(account.correct, account.answered)} · 마지막 ${when(account.last_active)}`, 'muted')),
+        el('div', `${account.answered}문제 · ${rate(account.correct, account.answered)}${account.app_ms == null ? '' : ` · 총 ${long(account.app_ms)}`} · 마지막 ${when(account.last_active)}`, 'muted')),
       account.writings ? el('span', `쓰기 ${account.writings}`, 'badge') : el('span', '쓰기 안 함', 'badge none'),
       el('span', '›'))),
     el('h2', '날짜별'),
@@ -150,7 +156,9 @@ async function detail(account) {
     button('‹ 목록', overview),
     el('div', null, 'row', photo(account), el('div', null, 'grow', el('div', nameOf(account)), el('div', account.email, 'muted'))),
     el('p', `${account.provider ?? '–'} · 목표 ${account.level ? `TOPIK ${account.level}` : '–'} · 가입 ${when(account.created_at)} · 로그인 ${when(account.last_sign_in_at)}`, 'muted'),
-    el('p', `학습 ${account.study_days}일 · ${Math.round(account.study_ms / 60000)}분 · 받은 문제 ${account.received} · 푼 문제 ${account.answered} · 정답률 ${rate(account.correct, account.answered)}`, 'muted'),
+    el('p', account.app_ms == null ? '앱 사용 시간: 기록 없음 (예전 버전이거나 통계 공유를 끔)'
+      : `앱 사용 시간: 총 ${long(account.app_ms)} · 최근 7일 ${long(account.app_week_ms)}`),
+    el('p', `단어 퀴즈 ${account.study_days}일 · 문제 푼 시간 ${long(account.study_ms)} · 받은 문제 ${account.received} · 푼 문제 ${account.answered} · 정답률 ${rate(account.correct, account.answered)}`, 'muted'),
   ];
   head.push(account.writings
     ? button(`쓰기 ${account.writings}개 · 마지막 ${when(account.last_writing)} ›`, () => writings(account, () => detail(account)))
